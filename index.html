@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoPortal Nexus - Sistema de Reportes Ciudadanos</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        
+        .header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(135deg, #1a73e8, #0d47a1);
+            color: white;
+            padding: 12px 20px;
+            z-index: 1000;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .header h1 { font-size: 18px; }
+        .header h1 i { margin-right: 8px; }
+        .status {
+            background: rgba(255,255,255,0.2);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+        .map-selector {
+            background: rgba(255,255,255,0.2);
+            padding: 5px 10px;
+            border-radius: 20px;
+            border: none;
+            color: white;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .map-selector option { color: #333; }
+        
+        #map { height: 100vh; width: 100%; }
+        
+        .sidebar-left, .sidebar-right {
+            position: absolute;
+            top: 70px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            z-index: 1000;
+            overflow: hidden;
+            max-height: calc(100vh - 90px);
+        }
+        .sidebar-left { left: 15px; width: 340px; }
+        .sidebar-right { right: 15px; width: 260px; }
+        
+        .sidebar-header {
+            background: #f8f9fa;
+            padding: 12px 15px;
+            border-bottom: 1px solid #e9ecef;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .sidebar-header h3 { font-size: 14px; color: #333; }
+        .sidebar-content { padding: 12px; overflow-y: auto; max-height: calc(100vh - 130px); }
+        
+        .search-box { display: flex; gap: 8px; margin-bottom: 15px; }
+        .search-box input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        .search-box button {
+            padding: 10px 15px;
+            background: #1a73e8;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        
+        .results-list { max-height: 250px; overflow-y: auto; }
+        .result-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .result-item:hover { background: #e3f2fd; }
+        .result-name { font-weight: 600; color: #1a73e8; font-size: 13px; }
+        .result-stats { font-size: 11px; color: #666; margin-top: 4px; }
+        
+        .stats-panel { margin-top: 15px; padding-top: 15px; border-top: 1px solid #e9ecef; }
+        .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+        .stat-card {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-number { font-size: 18px; font-weight: bold; color: #1a73e8; }
+        .stat-label { font-size: 10px; color: #666; }
+        
+        .layers-list { max-height: 300px; overflow-y: auto; }
+        .layer-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .layer-info { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+        .layer-color { width: 12px; height: 12px; border-radius: 2px; }
+        .layer-color.line { width: 16px; height: 2px; }
+        .layer-count { font-size: 10px; background: #e9ecef; padding: 2px 6px; border-radius: 10px; }
+        
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 20px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: 0.3s;
+            border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: 0.3s;
+            border-radius: 50%;
+        }
+        input:checked + .slider { background-color: #1a73e8; }
+        input:checked + .slider:before { transform: translateX(20px); }
+        
+        .legend { padding: 12px; border-top: 1px solid #e9ecef; }
+        .legend-title { font-size: 11px; font-weight: 600; margin-bottom: 8px; }
+        .legend-items { display: flex; flex-wrap: wrap; gap: 10px; }
+        .legend-item { display: flex; align-items: center; gap: 5px; font-size: 10px; }
+        .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+        .legend-line { width: 16px; height: 2px; }
+        .legend-square { width: 10px; height: 10px; border-radius: 2px; }
+        
+        .fab {
+            position: absolute;
+            bottom: 25px;
+            right: 25px;
+            background: #e53935;
+            color: white;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 1000;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+        }
+        .fab:hover { transform: scale(1.05); }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background: white;
+            width: 90%;
+            max-width: 450px;
+            border-radius: 16px;
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+        .modal-header {
+            padding: 18px 20px;
+            background: linear-gradient(135deg, #e53935, #c62828);
+            color: white;
+            border-radius: 16px 16px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .close-modal { background: none; border: none; color: white; font-size: 24px; cursor: pointer; }
+        .modal-body { padding: 20px; }
+        .form-group { margin-bottom: 18px; }
+        .form-group label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .location-buttons { display: flex; gap: 10px; margin-bottom: 10px; }
+        .location-btn {
+            flex: 1;
+            padding: 10px;
+            background: #e3f2fd;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .btn-submit {
+            width: 100%;
+            padding: 12px;
+            background: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        
+        .toast {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            z-index: 3000;
+            font-size: 13px;
+        }
+        .empty-state { text-align: center; padding: 30px; color: #999; }
+        .loading { text-align: center; padding: 20px; color: #666; }
+        .collapsed .sidebar-content { display: none; }
+        
+        @media (max-width: 768px) {
+            .sidebar-left { width: calc(100% - 30px); }
+            .sidebar-right { width: calc(100% - 30px); top: auto; bottom: 80px; right: 15px; max-height: 50vh; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1><i class="fas fa-map-marked-alt"></i> GeoPortal Nexus</h1>
+        <div style="display: flex; gap: 10px;">
+            <select id="mapStyle" class="map-selector">
+                <option value="light">🗺️ Claro</option>
+                <option value="dark">🌙 Oscuro</option>
+                <option value="satellite">🛰️ Satelital</option>
+                <option value="streets">🏙️ Calles</option>
+            </select>
+            <div class="status" id="status">🟡 Conectando...</div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="sidebar-left" id="sidebarLeft">
+        <div class="sidebar-header" onclick="toggleSidebar('sidebarLeft')">
+            <h3><i class="fas fa-search"></i> Buscador de Barrios</h3>
+            <i class="fas fa-chevron-down"></i>
+        </div>
+        <div class="sidebar-content">
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Ej: Centro, Carolina, Mariscal..." autocomplete="off">
+                <button id="searchBtn"><i class="fas fa-search"></i></button>
+            </div>
+            <div id="resultsContainer" class="results-list">
+                <div class="empty-state">
+                    <i class="fas fa-draw-polygon" style="font-size: 40px;"></i>
+                    <p>Escribe un barrio y presiona buscar</p>
+                </div>
+            </div>
+            <div class="stats-panel" id="statsPanel" style="display: none;">
+                <div class="result-name" id="statsTitle"></div>
+                <div class="stats-grid" id="statsGrid"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="sidebar-right" id="sidebarRight">
+        <div class="sidebar-header" onclick="toggleSidebar('sidebarRight')">
+            <h3><i class="fas fa-layer-group"></i> Capas del Mapa</h3>
+            <i class="fas fa-chevron-down"></i>
+        </div>
+        <div class="sidebar-content">
+            <div class="layers-list" id="layersList">
+                <div class="loading">Cargando capas...</div>
+            </div>
+            <div class="legend">
+                <div class="legend-title">📖 Leyenda</div>
+                <div class="legend-items">
+                    <div class="legend-item"><span class="legend-square" style="background:#F39C12;"></span> Barrios</div>
+                    <div class="legend-item"><span class="legend-square" style="background:#5DADE2;"></span> Agua Potable</div>
+                    <div class="legend-item"><span class="legend-line" style="background:#2ECC71;"></span> Alcantarillado</div>
+                    <div class="legend-item"><span class="legend-dot" style="background:#FF6B6B;"></span> Salud</div>
+                    <div class="legend-item"><span class="legend-dot" style="background:#3498DB;"></span> Policía</div>
+                    <div class="legend-item"><span class="legend-dot" style="background:#E67E22;"></span> Bomberos</div>
+                    <div class="legend-item"><span class="legend-dot" style="background:#E74C3C;"></span> Reportes</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="fab" id="fabBtn">
+        <i class="fas fa-plus"></i>
+    </div>
+
+    <div id="reportModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-flag-checkered"></i> Reportar Problema</h3>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Tipo de problema *</label>
+                    <select id="tipoRequerimiento">
+                        <option value="">Seleccione...</option>
+                        <option value="bache">🚧 Bache en la vía</option>
+                        <option value="basura">🗑️ Acumulación de basura</option>
+                        <option value="alumbrado">💡 Alumbrado dañado</option>
+                        <option value="alcantarillado">🪠 Alcantarillado tapado</option>
+                        <option value="seguridad">👮 Seguridad ciudadana</option>
+                        <option value="salud">🏥 Emergencia de salud</option>
+                        <option value="bomberos">🚒 Emergencia de bomberos</option>
+                        <option value="otros">📌 Otros</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Tu nombre (opcional)</label>
+                    <input type="text" id="nombre" placeholder="Dejar vacío para reporte anónimo">
+                </div>
+                <div class="form-group">
+                    <label>Descripción del problema *</label>
+                    <textarea id="descripcion" rows="3" placeholder="Describe detalladamente el problema..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Ubicación del problema *</label>
+                    <div class="location-buttons">
+                        <button type="button" class="location-btn" id="miUbicacionBtn">
+                            <i class="fas fa-location-dot"></i> Mi ubicación
+                        </button>
+                        <button type="button" class="location-btn" id="seleccionarMapaBtn">
+                            <i class="fas fa-hand-pointer"></i> Seleccionar en mapa
+                        </button>
+                    </div>
+                    <div id="ubicacionInfo" style="background:#f5f5f5; padding:10px; border-radius:8px; font-size:12px;">
+                        <i class="fas fa-info-circle"></i> Ninguna ubicación seleccionada
+                    </div>
+                </div>
+                <button class="btn-submit" id="enviarReporteBtn">
+                    <i class="fas fa-paper-plane"></i> Enviar reporte
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        // NO usar 'let supabase' - usar una variable diferente o usarla directamente
+        const SUPABASE_URL = 'https://ddwmbgzrguhjxohingcm.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRkd21iZ3pyZ3VoanhvaGluZ2NtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzNjI5MjksImV4cCI6MjA4ODkzODkyOX0.vPy9T2IH1fWPBVqQYXlOvMOzHaGR5cLSoLli-GcfhOI';
+
+        // Variables globales - nombres únicos
+        let mapa = null;
+        let capasActuales = {};
+        let resaltadoActual = null;
+        let capaReportes = null;
+        let ubicacionSeleccionada = null;
+        let marcadorTemporal = null;
+        let listaBarrios = [];
+        let capaFondoActual = null;
+
+        const CONFIG_CAPAS = [
+            { id: 'barrios', nombre: '🏘️ Barrios', tipo: 'polygon', color: '#F39C12', visible: true },
+            { id: 'agua_potable', nombre: '💧 Agua Potable', tipo: 'polygon', color: '#5DADE2', visible: true },
+            { id: 'alcantarillado', nombre: '🪠 Alcantarillado', tipo: 'line', color: '#2ECC71', visible: true },
+            { id: 'salud_wgs84', nombre: '🏥 Salud', tipo: 'point', color: '#FF6B6B', visible: true },
+            { id: 'policia_wgs84', nombre: '👮 Policía', tipo: 'point', color: '#3498DB', visible: true },
+            { id: 'bomberos_wgs84', nombre: '🚒 Bomberos', tipo: 'point', color: '#E67E22', visible: true }
+        ];
+
+        const TILES_MAPA = {
+            light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+            dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+            satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            streets: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+        };
+
+        // Inicialización
+        async function iniciar() {
+            try {
+                document.getElementById('status').innerHTML = '🟡 Conectando a Supabase...';
+                
+                // Crear cliente de Supabase
+                const clienteSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                window.db = clienteSupabase;
+                
+                // Probar conexión
+                const { error } = await window.db.from('barrios').select('count', { count: 'exact', head: true });
+                if (error) throw new Error(error.message);
+                
+                console.log('✅ Conectado a Supabase');
+                document.getElementById('status').innerHTML = '🟢 Conectado';
+                
+                iniciarMapa();
+                await cargarListaBarrios();
+                await cargarTodasCapas();
+                await cargarReportes();
+                configurarEventos();
+                mostrarToast('✅ GeoPortal listo', 'success');
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('status').innerHTML = '🔴 Error';
+                mostrarToast('Error: ' + error.message, 'error');
+            }
+        }
+
+        function iniciarMapa() {
+            mapa = L.map('map').setView([-0.1807, -78.4678], 12);
+            cambiarEstiloMapa('light');
+        }
+
+        function cambiarEstiloMapa(estilo) {
+            if (capaFondoActual) mapa.removeLayer(capaFondoActual);
+            capaFondoActual = L.tileLayer(TILES_MAPA[estilo], {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(mapa);
+        }
+
+        async function cargarListaBarrios() {
+            try {
+                const { data, error } = await window.db.from('barrios').select('barrio').limit(500);
+                if (error) throw error;
+                listaBarrios = data.map(b => b.barrio).filter(b => b);
+                console.log(`✅ ${listaBarrios.length} barrios cargados`);
+            } catch(e) { 
+                console.error('Error cargando barrios:', e);
+                listaBarrios = [];
+            }
+        }
+
+        async function cargarTodasCapas() {
+            for (const config of CONFIG_CAPAS) {
+                await cargarCapa(config);
+            }
+            renderizarListaCapas();
+        }
+
+        async function cargarCapa(config) {
+            try {
+                const { data, error } = await window.db.from(config.id).select('*').limit(1000);
+                
+                if (error || !data?.length) {
+                    capasActuales[config.id] = { capa: null, total: 0, tieneDatos: false };
+                    return;
+                }
+                
+                const elementos = [];
+                for (const fila of data) {
+                    const geom = fila.geom;
+                    if (!geom) continue;
+                    
+                    let coords = null, tipoGeom = null;
+                    if (typeof geom === 'object' && geom.type) {
+                        coords = geom.coordinates;
+                        tipoGeom = geom.type;
+                    } else if (typeof geom === 'string') {
+                        try {
+                            const parseado = JSON.parse(geom);
+                            if (parseado.type && parseado.coordinates) {
+                                coords = parseado.coordinates;
+                                tipoGeom = parseado.type;
+                            }
+                        } catch(e) { continue; }
+                    }
+                    
+                    if (!coords || !tipoGeom) continue;
+                    
+                    let latlngs = null;
+                    if (tipoGeom === 'Point') {
+                        latlngs = [coords[1], coords[0]];
+                    } else if (tipoGeom === 'LineString') {
+                        latlngs = coords.map(p => [p[1], p[0]]);
+                    } else if (tipoGeom === 'Polygon') {
+                        if (coords[0] && coords[0].length) {
+                            latlngs = coords[0].map(p => [p[1], p[0]]);
+                        }
+                    } else if (tipoGeom === 'MultiPolygon') {
+                        if (coords[0] && coords[0][0] && coords[0][0].length) {
+                            latlngs = coords[0][0].map(p => [p[1], p[0]]);
+                        }
+                    }
+                    
+                    if (!latlngs || !latlngs.length) continue;
+                    elementos.push({ tipo: tipoGeom, coords: latlngs });
+                }
+                
+                if (!elementos.length) {
+                    capasActuales[config.id] = { capa: null, total: 0, tieneDatos: false };
+                    return;
+                }
+                
+                let capa = null;
+                if (config.tipo === 'point') {
+                    const marcadores = elementos.map(e => L.circleMarker(e.coords, {
+                        radius: 5, fillColor: config.color, color: '#fff', weight: 1.5, fillOpacity: 0.8
+                    }));
+                    capa = L.layerGroup(marcadores);
+                } else if (config.tipo === 'line') {
+                    const lineas = elementos.map(e => L.polyline(e.coords, { color: config.color, weight: 1.5, opacity: 0.7 }));
+                    capa = L.layerGroup(lineas);
+                } else {
+                    const poligonos = elementos.map(e => L.polygon(e.coords, {
+                        color: config.color, weight: 1, fillColor: config.color, fillOpacity: 0.2
+                    }));
+                    capa = L.layerGroup(poligonos);
+                }
+                
+                if (capa) {
+                    if (config.visible) capa.addTo(mapa);
+                    capasActuales[config.id] = { capa: capa, total: elementos.length, tieneDatos: true };
+                    console.log(`✅ ${config.nombre}: ${elementos.length} elementos`);
+                }
+            } catch(e) {
+                console.error(`Error cargando ${config.id}:`, e);
+                capasActuales[config.id] = { capa: null, total: 0, tieneDatos: false };
+            }
+        }
+
+        function renderizarListaCapas() {
+            const contenedor = document.getElementById('layersList');
+            if (!contenedor) return;
+            contenedor.innerHTML = '';
+            
+            for (const config of CONFIG_CAPAS) {
+                const datosCapa = capasActuales[config.id];
+                const total = datosCapa?.total || 0;
+                const tieneDatos = datosCapa?.tieneDatos || false;
+                
+                const div = document.createElement('div');
+                div.className = 'layer-item';
+                div.innerHTML = `
+                    <div class="layer-info">
+                        <div class="layer-color ${config.tipo === 'line' ? 'line' : ''}" style="background:${config.color}"></div>
+                        <span>${config.nombre}</span>
+                        <span class="layer-count">${total.toLocaleString()}</span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="chk_${config.id}" ${tieneDatos && config.visible ? 'checked' : ''} ${!tieneDatos ? 'disabled' : ''} onchange="toggleCapa('${config.id}')">
+                        <span class="slider"></span>
+                    </label>
+                `;
+                contenedor.appendChild(div);
+            }
+        }
+
+        window.toggleCapa = function(idCapa) {
+            const datosCapa = capasActuales[idCapa];
+            if (!datosCapa?.capa || !datosCapa.tieneDatos) return;
+            const chk = document.getElementById(`chk_${idCapa}`);
+            if (chk && chk.checked) {
+                datosCapa.capa.addTo(mapa);
+            } else {
+                mapa.removeLayer(datosCapa.capa);
+            }
+        };
+
+        async function cargarReportes() {
+            try {
+                const { data, error } = await window.db
+                    .from('reportes_ciudadanos')
+                    .select('*')
+                    .eq('estado', 'pendiente')
+                    .order('fecha_reporte', { ascending: false });
+                
+                if (error) throw error;
+                if (capaReportes) mapa.removeLayer(capaReportes);
+                
+                const marcadores = [];
+                const colores = { 'bache':'#e74c3c','basura':'#27ae60','alumbrado':'#f39c12',
+                    'alcantarillado':'#2980b9','seguridad':'#8e44ad','salud':'#e74c3c','bomberos':'#e67e22','otros':'#7f8c8d' };
+                
+                for (const r of data) {
+                    if (r.lat && r.lng) {
+                        const marcador = L.circleMarker([r.lat, r.lng], {
+                            radius: 8, fillColor: colores[r.tipo_requerimiento] || '#e74c3c',
+                            color: 'white', weight: 2, fillOpacity: 0.9
+                        });
+                        marcador.bindPopup(`
+                            <strong>📋 ${r.tipo_requerimiento}</strong><br>
+                            ${(r.comentarios || '').substring(0, 100)}<br>
+                            <small>${new Date(r.fecha_reporte).toLocaleDateString()}</small>
+                        `);
+                        marcadores.push(marcador);
+                    }
+                }
+                
+                capaReportes = L.layerGroup(marcadores);
+                capaReportes.addTo(mapa);
+                console.log(`✅ ${data.length} reportes cargados`);
+            } catch(e) { 
+                console.error('Error cargando reportes:', e);
+            }
+        }
+
+        async function buscarBarrios() {
+            const termino = document.getElementById('searchInput').value.trim();
+            const contenedor = document.getElementById('resultsContainer');
+            const panelStats = document.getElementById('statsPanel');
+            
+            if (!termino) {
+                contenedor.innerHTML = `<div class="empty-state"><i class="fas fa-draw-polygon" style="font-size:40px;"></i><p>Escribe un barrio y presiona buscar</p></div>`;
+                panelStats.style.display = 'none';
+                return;
+            }
+            
+            contenedor.innerHTML = '<div class="loading">🔍 Buscando...</div>';
+            panelStats.style.display = 'none';
+            if (resaltadoActual) mapa.removeLayer(resaltadoActual);
+            
+            try {
+                const { data, error } = await window.db
+                    .from('barrios')
+                    .select('*')
+                    .ilike('barrio', `%${termino}%`)
+                    .limit(15);
+                
+                if (error) throw error;
+                
+                if (!data || data.length === 0) {
+                    contenedor.innerHTML = `<div class="empty-state"><i class="fas fa-search"></i><p>No se encontraron barrios</p></div>`;
+                    return;
+                }
+                
+                contenedor.innerHTML = '';
+                for (const barrio of data) {
+                    const div = document.createElement('div');
+                    div.className = 'result-item';
+                    div.innerHTML = `
+                        <div class="result-name">🏘️ ${barrio.barrio}</div>
+                        <div class="result-stats">📏 Área: ${((barrio.area || 0) / 10000).toFixed(2)} ha</div>
+                    `;
+                    div.onclick = () => mostrarEstadisticasBarrio(barrio);
+                    contenedor.appendChild(div);
+                }
+            } catch(e) {
+                contenedor.innerHTML = `<div class="empty-state"><i class="fas fa-exclamation-triangle"></i><p>Error: ${e.message}</p></div>`;
+            }
+        }
+
+        async function mostrarEstadisticasBarrio(barrio) {
+            const panelStats = document.getElementById('statsPanel');
+            const tituloStats = document.getElementById('statsTitle');
+            const gridStats = document.getElementById('statsGrid');
+            
+            const [agua, alcantarillado, salud, policia, bomberos] = await Promise.all([
+                window.db.from('agua_potable').select('count', { count: 'exact', head: true }),
+                window.db.from('alcantarillado').select('count', { count: 'exact', head: true }),
+                window.db.from('salud_wgs84').select('count', { count: 'exact', head: true }),
+                window.db.from('policia_wgs84').select('count', { count: 'exact', head: true }),
+                window.db.from('bomberos_wgs84').select('count', { count: 'exact', head: true })
+            ]);
+            
+            tituloStats.innerHTML = `📊 ${barrio.barrio}`;
+            gridStats.innerHTML = `
+                <div class="stat-card"><div class="stat-number">${((barrio.area || 0) / 10000).toFixed(2)}</div><div class="stat-label">Área (ha)</div></div>
+                <div class="stat-card"><div class="stat-number">${agua.count || 0}</div><div class="stat-label">💧 Agua</div></div>
+                <div class="stat-card"><div class="stat-number">${alcantarillado.count || 0}</div><div class="stat-label">🪠 Alcantarillado</div></div>
+                <div class="stat-card"><div class="stat-number">${salud.count || 0}</div><div class="stat-label">🏥 Salud</div></div>
+                <div class="stat-card"><div class="stat-number">${policia.count || 0}</div><div class="stat-label">👮 Policía</div></div>
+                <div class="stat-card"><div class="stat-number">${bomberos.count || 0}</div><div class="stat-label">🚒 Bomberos</div></div>
+            `;
+            panelStats.style.display = 'block';
+            
+            if (barrio.geom) {
+                try {
+                    let geom = barrio.geom;
+                    if (typeof geom === 'string') geom = JSON.parse(geom);
+                    let coords = null;
+                    if (geom.type === 'Polygon') {
+                        coords = geom.coordinates[0]?.map(p => [p[1], p[0]]);
+                    } else if (geom.type === 'MultiPolygon') {
+                        coords = geom.coordinates[0]?.[0]?.map(p => [p[1], p[0]]);
+                    }
+                    if (coords && coords.length) {
+                        if (resaltadoActual) mapa.removeLayer(resaltadoActual);
+                        resaltadoActual = L.polygon(coords, { 
+                            color: '#e74c3c', weight: 3, fillColor: '#e74c3c', fillOpacity: 0.15 
+                        }).addTo(mapa);
+                        mapa.fitBounds(resaltadoActual.getBounds());
+                    }
+                } catch(e) { console.error('Error al resaltar:', e); }
+            }
+        }
+
+        function abrirModal() { 
+            document.getElementById('reportModal').style.display = 'flex'; 
+        }
+        
+        function cerrarModal() {
+            document.getElementById('reportModal').style.display = 'none';
+            ubicacionSeleccionada = null;
+            document.getElementById('ubicacionInfo').innerHTML = '<i class="fas fa-info-circle"></i> Ninguna ubicación seleccionada';
+            if (marcadorTemporal) mapa.removeLayer(marcadorTemporal);
+        }
+
+        function obtenerMiUbicacion() {
+            if (!navigator.geolocation) { 
+                mostrarToast('Geolocalización no soportada', 'error'); 
+                return; 
+            }
+            mostrarToast('Obteniendo ubicación...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    ubicacionSeleccionada = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    document.getElementById('ubicacionInfo').innerHTML = `<i class="fas fa-check-circle" style="color:#4caf50;"></i> ${pos.coords.latitude.toFixed(6)}°, ${pos.coords.longitude.toFixed(6)}°`;
+                    mostrarToast('Ubicación obtenida', 'success');
+                    if (marcadorTemporal) mapa.removeLayer(marcadorTemporal);
+                    marcadorTemporal = L.marker([pos.coords.latitude, pos.coords.longitude]).addTo(mapa);
+                    mapa.setView([pos.coords.latitude, pos.coords.longitude], 16);
+                    setTimeout(() => { if (marcadorTemporal) mapa.removeLayer(marcadorTemporal); }, 5000);
+                },
+                () => mostrarToast('Error al obtener ubicación', 'error')
+            );
+        }
+
+        function seleccionarEnMapa() {
+            cerrarModal();
+            mostrarToast('Haz clic en el mapa para seleccionar ubicación', 'info');
+            const alClic = (e) => {
+                ubicacionSeleccionada = { lat: e.latlng.lat, lng: e.latlng.lng };
+                document.getElementById('ubicacionInfo').innerHTML = `<i class="fas fa-check-circle" style="color:#4caf50;"></i> ${e.latlng.lat.toFixed(6)}°, ${e.latlng.lng.toFixed(6)}°`;
+                mostrarToast('Ubicación seleccionada', 'success');
+                if (marcadorTemporal) mapa.removeLayer(marcadorTemporal);
+                marcadorTemporal = L.marker([e.latlng.lat, e.latlng.lng]).addTo(mapa);
+                setTimeout(() => { if (marcadorTemporal) mapa.removeLayer(marcadorTemporal); }, 5000);
+                mapa.off('click', alClic);
+                abrirModal();
+            };
+            mapa.once('click', alClic);
+        }
+
+        async function enviarReporte() {
+            const tipo = document.getElementById('tipoRequerimiento').value;
+            const nombre = document.getElementById('nombre').value;
+            const descripcion = document.getElementById('descripcion').value;
+            
+            if (!tipo) { mostrarToast('Selecciona un tipo de problema', 'error'); return; }
+            if (!descripcion.trim()) { mostrarToast('Escribe una descripción del problema', 'error'); return; }
+            if (!ubicacionSeleccionada) { mostrarToast('Selecciona una ubicación para el reporte', 'error'); return; }
+            
+            mostrarToast('Enviando reporte...', 'info');
+            try {
+                const { error } = await window.db.from('reportes_ciudadanos').insert([{
+                    tipo_requerimiento: tipo,
+                    nombre: nombre.trim() || 'Anónimo',
+                    comentarios: descripcion,
+                    lat: ubicacionSeleccionada.lat,
+                    lng: ubicacionSeleccionada.lng,
+                    es_anonimo: !nombre.trim(),
+                    estado: 'pendiente',
+                    fecha_reporte: new Date().toISOString()
+                }]);
+                if (error) throw error;
+                mostrarToast('✅ Reporte enviado exitosamente', 'success');
+                cerrarModal();
+                document.getElementById('tipoRequerimiento').value = '';
+                document.getElementById('nombre').value = '';
+                document.getElementById('descripcion').value = '';
+                await cargarReportes();
+            } catch(e) { 
+                mostrarToast('Error: ' + e.message, 'error'); 
+            }
+        }
+
+        window.toggleSidebar = function(id) {
+            document.getElementById(id).classList.toggle('collapsed');
+        };
+
+        function mostrarToast(mensaje, tipo) {
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerHTML = mensaje;
+            document.body.appendChild(toast);
+            setTimeout(() => { 
+                toast.style.opacity = '0'; 
+                setTimeout(() => toast.remove(), 300); 
+            }, 3000);
+        }
+
+        function configurarEventos() {
+            document.getElementById('searchBtn')?.addEventListener('click', buscarBarrios);
+            document.getElementById('searchInput')?.addEventListener('keypress', (e) => { 
+                if (e.key === 'Enter') buscarBarrios(); 
+            });
+            document.getElementById('fabBtn')?.addEventListener('click', abrirModal);
+            document.querySelector('.close-modal')?.addEventListener('click', cerrarModal);
+            document.getElementById('miUbicacionBtn')?.addEventListener('click', obtenerMiUbicacion);
+            document.getElementById('seleccionarMapaBtn')?.addEventListener('click', seleccionarEnMapa);
+            document.getElementById('enviarReporteBtn')?.addEventListener('click', enviarReporte);
+            document.getElementById('mapStyle')?.addEventListener('change', (e) => cambiarEstiloMapa(e.target.value));
+            document.getElementById('reportModal')?.addEventListener('click', (e) => { 
+                if (e.target === document.getElementById('reportModal')) cerrarModal(); 
+            });
+        }
+
+        // Iniciar cuando la página cargue
+        window.addEventListener('DOMContentLoaded', iniciar);
+    </script>
+</body>
+</html>

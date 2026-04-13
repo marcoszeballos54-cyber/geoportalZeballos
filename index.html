@@ -36,12 +36,17 @@
         }
         .map-selector {
             background: rgba(255,255,255,0.2);
-            padding: 5px 10px;
-            border-radius: 20px;
+            padding: 8px 12px;
+            border-radius: 25px;
             border: none;
             color: white;
             cursor: pointer;
             font-size: 12px;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+        .map-selector:hover {
+            background: rgba(255,255,255,0.3);
         }
         .map-selector option { color: #333; }
         
@@ -164,24 +169,86 @@
         .legend-line { width: 16px; height: 2px; }
         .legend-square { width: 10px; height: 10px; border-radius: 2px; }
         
-        .fab {
+        /* Botón de reporte mejorado */
+        .report-button-container {
             position: absolute;
             bottom: 25px;
             right: 25px;
-            background: #e53935;
+            z-index: 1000;
+        }
+        
+        .btn-reporte {
+            background: linear-gradient(135deg, #e53935, #c62828);
             color: white;
-            width: 56px;
-            height: 56px;
-            border-radius: 50%;
+            border: none;
+            border-radius: 50px;
+            padding: 14px 28px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
             display: flex;
             align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 1000;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
-            transition: transform 0.2s;
+            gap: 12px;
+            box-shadow: 0 4px 20px rgba(229, 57, 53, 0.4);
+            transition: all 0.3s ease;
+            overflow: hidden;
+            position: relative;
         }
-        .fab:hover { transform: scale(1.05); }
+        
+        .btn-reporte::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        .btn-reporte:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        .btn-reporte:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 25px rgba(229, 57, 53, 0.6);
+        }
+        
+        .btn-reporte:active {
+            transform: scale(0.98);
+        }
+        
+        .btn-reporte i {
+            font-size: 22px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        
+        /* Efecto de onda al hacer clic */
+        .ripple {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.5);
+            transform: scale(0);
+            animation: ripple-animation 0.6s linear;
+            pointer-events: none;
+        }
+        
+        @keyframes ripple-animation {
+            to {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
         
         .modal {
             display: none;
@@ -264,6 +331,8 @@
         @media (max-width: 768px) {
             .sidebar-left { width: calc(100% - 30px); }
             .sidebar-right { width: calc(100% - 30px); top: auto; bottom: 80px; right: 15px; max-height: 50vh; }
+            .btn-reporte { padding: 10px 20px; font-size: 14px; }
+            .btn-reporte i { font-size: 18px; }
         }
     </style>
 </head>
@@ -272,10 +341,9 @@
         <h1><i class="fas fa-map-marked-alt"></i> GeoPortal Nexus</h1>
         <div style="display: flex; gap: 10px;">
             <select id="mapStyle" class="map-selector">
-                <option value="light">🗺️ Claro</option>
-                <option value="dark">🌙 Oscuro</option>
+                <option value="streets">🏙️ Calles (OpenStreetMap)</option>
                 <option value="satellite">🛰️ Satelital</option>
-                <option value="streets">🏙️ Calles</option>
+                <option value="dark">🌙 Oscuro</option>
             </select>
             <div class="status" id="status">🟡 Conectando...</div>
         </div>
@@ -330,8 +398,12 @@
         </div>
     </div>
 
-    <div class="fab" id="fabBtn">
-        <i class="fas fa-plus"></i>
+    <!-- Botón de reporte mejorado -->
+    <div class="report-button-container">
+        <button class="btn-reporte" id="fabBtn">
+            <i class="fas fa-flag-checkered"></i>
+            <span>Reportar Problema</span>
+        </button>
     </div>
 
     <div id="reportModal" class="modal">
@@ -387,11 +459,11 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
-        // NO usar 'let supabase' - usar una variable diferente o usarla directamente
+        // Configuración
         const SUPABASE_URL = 'https://ddwmbgzrguhjxohingcm.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRkd21iZ3pyZ3VoanhvaGluZ2NtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzNjI5MjksImV4cCI6MjA4ODkzODkyOX0.vPy9T2IH1fWPBVqQYXlOvMOzHaGR5cLSoLli-GcfhOI';
 
-        // Variables globales - nombres únicos
+        // Variables globales
         let mapa = null;
         let capasActuales = {};
         let resaltadoActual = null;
@@ -410,11 +482,17 @@
             { id: 'bomberos_wgs84', nombre: '🚒 Bomberos', tipo: 'point', color: '#E67E22', visible: true }
         ];
 
+        // 3 Basemaps mejorados
         const TILES_MAPA = {
-            light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-            dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+            streets: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
             satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-            streets: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+            dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+        };
+
+        const ATTRIBUTIONS = {
+            streets: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            satellite: '&copy; <a href="https://www.esri.com">Esri</a>',
+            dark: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> | CartoDB'
         };
 
         // Inicialización
@@ -422,11 +500,9 @@
             try {
                 document.getElementById('status').innerHTML = '🟡 Conectando a Supabase...';
                 
-                // Crear cliente de Supabase
                 const clienteSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
                 window.db = clienteSupabase;
                 
-                // Probar conexión
                 const { error } = await window.db.from('barrios').select('count', { count: 'exact', head: true });
                 if (error) throw new Error(error.message);
                 
@@ -449,13 +525,13 @@
 
         function iniciarMapa() {
             mapa = L.map('map').setView([-0.1807, -78.4678], 12);
-            cambiarEstiloMapa('light');
+            cambiarEstiloMapa('streets');
         }
 
         function cambiarEstiloMapa(estilo) {
             if (capaFondoActual) mapa.removeLayer(capaFondoActual);
             capaFondoActual = L.tileLayer(TILES_MAPA[estilo], {
-                attribution: '&copy; OpenStreetMap contributors',
+                attribution: ATTRIBUTIONS[estilo],
                 maxZoom: 19
             }).addTo(mapa);
         }
@@ -821,12 +897,36 @@
             }, 3000);
         }
 
+        // Efecto de onda para el botón
+        function crearEfectoOnda(event) {
+            const button = event.currentTarget;
+            const ripple = document.createElement('span');
+            const rect = button.getBoundingClientRect();
+            const size = Math.max(rect.width, rect.height);
+            const x = event.clientX - rect.left - size / 2;
+            const y = event.clientY - rect.top - size / 2;
+            
+            ripple.style.width = ripple.style.height = `${size}px`;
+            ripple.style.left = `${x}px`;
+            ripple.style.top = `${y}px`;
+            ripple.className = 'ripple';
+            
+            button.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 600);
+        }
+
         function configurarEventos() {
             document.getElementById('searchBtn')?.addEventListener('click', buscarBarrios);
             document.getElementById('searchInput')?.addEventListener('keypress', (e) => { 
                 if (e.key === 'Enter') buscarBarrios(); 
             });
-            document.getElementById('fabBtn')?.addEventListener('click', abrirModal);
+            
+            const botonReporte = document.getElementById('fabBtn');
+            if (botonReporte) {
+                botonReporte.addEventListener('click', abrirModal);
+                botonReporte.addEventListener('click', crearEfectoOnda);
+            }
+            
             document.querySelector('.close-modal')?.addEventListener('click', cerrarModal);
             document.getElementById('miUbicacionBtn')?.addEventListener('click', obtenerMiUbicacion);
             document.getElementById('seleccionarMapaBtn')?.addEventListener('click', seleccionarEnMapa);
